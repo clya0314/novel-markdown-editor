@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小说 Markdown 编辑器</title>
+  <style>
+    :root {
+      --bg: #dce8d5;
+      --surface: #dce8d5;
+      --sidebar-bg: #cddcc4;
+      --toolbar-bg: #d3e2cb;
+      --border: #b6c9ae;
+      --text: #1e2a21;
+      --muted: #4f6654;
+      --accent: #3b6b47;
+      --accent-soft: rgba(59, 107, 71, 0.14);
+      --danger: #b53d3d;
+      --ok: #2c6e3f;
+      --editor-font: "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --editor-size: 18px;
+      --editor-line-height: 1.85;
+      --sidebar-width: 210px;
+    }
+
+    body[data-theme="warm"] {
+      --bg: #f5f1e8;
+      --surface: #fbf8f1;
+      --sidebar-bg: #efe9dc;
+      --toolbar-bg: #f5f1e8;
+      --border: #dfd6c5;
+      --text: #2c261f;
+      --muted: #7a6f62;
+      --accent: #8b5e34;
+      --accent-soft: rgba(139, 94, 52, 0.12);
+      --ok: #2e7d4f;
+    }
+
+    body[data-theme="light"] {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --sidebar-bg: #f3f4f6;
+      --toolbar-bg: #f8f9fa;
+      --border: #e1e4ea;
+      --text: #1f2328;
+      --muted: #656d76;
+      --accent: #2f6feb;
+      --accent-soft: rgba(47, 111, 235, 0.1);
+      --ok: #2e7d4f;
+    }
+
+    body[data-theme="dark"] {
+      --bg: #1c1f26;
+      --surface: #1c1f26;
+      --sidebar-bg: #14161b;
+      --toolbar-bg: #181a20;
+      --border: #2e333d;
+      --text: #dcdfe4;
+      --muted: #8b949e;
+      --accent: #c99a6b;
+      --accent-soft: rgba(201, 154, 107, 0.14);
+      --ok: #57ab5a;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Resizable Sidebar */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-width: 130px;
+      max-width: 480px;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .sidebar.collapsed {
+      display: none;
+    }
+
+    .sidebar-resizer {
+      width: 6px;
+      cursor: ew-resize;
+      background: transparent;
+      flex-shrink: 0;
+      margin-left: -3px;
+      z-index: 10;
+      transition: background 0.15s;
+    }
+    .sidebar-resizer:hover,
+    .sidebar-resizer.dragging {
+      background: var(--accent);
+      opacity: 0.45;
+    }
+    .sidebar.collapsed + .sidebar-resizer {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .folder-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .folder-input {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 7px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .search-input {
+      width: 100%;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .chapter-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 5px;
+    }
+    .chapter-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 7px 8px;
+      border-radius: 5px;
+      font-size: 13px;
+      line-height: 1.35;
+      cursor: pointer;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chapter-item:hover {
+      background: var(--accent-soft);
+    }
+    .chapter-item.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 7px 10px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* Main Workspace */
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+    }
+
+    .topbar {
+      height: 44px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--toolbar-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .chapter-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+
+    .stats-pill {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .save-status {
+      font-size: 12px;
+      color: var(--ok);
+      white-space: nowrap;
+    }
+    .save-status.dirty { color: var(--accent); }
+    .save-status.error { color: var(--danger); }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--accent-soft); }
+    .btn.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Tool Drawer */
+    .drawer {
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: none;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .drawer.open { display: flex; }
+
+    .field-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .field-group label {
+      color: var(--muted);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+    .field-group select,
+    .field-group input[type="text"] {
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12.5px;
+    }
+    .field-group input[type="range"] {
+      width: 110px;
+      accent-color: var(--accent);
+    }
+
+    .preview-box {
+      width: 100%;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--text);
+      max-height: 120px;
+      overflow-y: auto;
+      display: none;
+    }
+    .preview-box.open { display: block; }
+
+    /* Full-width Responsive WYSIWYG Editor */
+    .editor-stage {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--surface);
+    }
+
+    .editor-canvas {
+      width: 100%;
+      min-height: 100%;
+      padding: 28px 42px 80px;
+      outline: none;
+      color: var(--text);
+      font-family: var(--editor-font);
+      font-size: var(--editor-size);
+      line-height: var(--editor-line-height);
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .editor-canvas p,
+    .editor-canvas div {
+      margin: 0 0 0.45em;
+    }
+    .editor-canvas h1 {
+      font-size: 1.7em;
+      line-height: 1.35;
+      font-weight: 700;
+      margin: 0.5em 0 0.65em;
+    }
+    .editor-canvas h2 {
+      font-size: 1.4em;
+      line-height: 1.38;
+      font-weight: 700;
+      margin: 0.7em 0 0.5em;
+    }
+    .editor-canvas h3 {
+      font-size: 1.2em;
+      line-height: 1.4;
+      font-weight: 650;
+      margin: 0.6em 0 0.45em;
+    }
+    .editor-canvas h4 {
+      font-size: 1.08em;
+      line-height: 1.45;
+      font-weight: 650;
+      margin: 0.5em 0 0.4em;
+    }
+    .editor-canvas blockquote {
+      margin: 0.5em 0;
+      padding: 4px 14px;
+      border-left: 3px solid var(--accent);
+      color: var(--muted);
+    }
+    .editor-canvas hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 1.2em 0;
+    }
+    .editor-canvas code {
+      background: var(--accent-soft);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body data-theme="green">
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="folder-row">
+          <input type="text" id="dirInput" class="folder-input" placeholder="小说文件夹路径" />
+          <button class="btn" id="openDirBtn" title="加载文件夹">打开</button>
+        </div>
+        <input type="text" id="searchChapter" class="search-input" placeholder="搜索章节名..." />
+      </div>
+      <div class="chapter-list" id="chapterList"></div>
+      <div class="sidebar-footer">
+        <span id="chapterCount">0 章</span>
+        <span>可拖动右边框调宽窄</span>
+      </div>
+    </aside>
+    <div class="sidebar-resizer" id="sidebarResizer" title="左右拖动调整目录宽度"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn" id="toggleSidebarBtn" title="收起/展开目录">目录</button>
+          <span class="chapter-title" id="currentTitle">未选择章节</span>
+          <span class="stats-pill" id="wordCount">0 字</span>
+          <span class="save-status" id="saveStatus">就绪</span>
+        </div>
+
+        <div class="topbar-right">
+          <button class="btn" id="undoBtn" title="撤销 (Cmd+Z)">撤销</button>
+          <button class="btn" id="redoBtn" title="重做 (Cmd+Shift+Z)">重做</button>
+          <button class="btn" id="layoutBtn">排版与颜色</button>
+          <button class="btn" id="findBtn">查找替换</button>
+          <button class="btn" id="cleanBtn">去空行</button>
+          <button class="btn" id="historyBtn">历史快照</button>
+        </div>
+      </header>
+
+      <!-- Typography & Theme Drawer -->
+      <section class="drawer" id="layoutDrawer">
+        <div class="field-group">
+          <label>配色</label>
+          <select id="themeSelect">
+            <option value="green">豆绿护眼（默认）</option>
+            <option value="warm">护眼米黄</option>
+            <option value="light">纯白</option>
+            <option value="dark">夜间深色</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>字体</label>
+          <select id="fontSelect">
+            <option value='"PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif'>苹方（默认）</option>
+            <option value='"Songti SC", "STSong", SimSun, serif'>宋体（书卷）</option>
+            <option value='"Kaiti SC", "STKaiti", Kaiti, serif'>楷体</option>
+            <option value='"SF Mono", Menlo, Monaco, monospace'>等宽字体</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>字号 <span id="fontSizeVal">18</span>px</label>
+          <input type="range" id="fontSizeRange" min="14" max="30" step="1" value="18" />
+        </div>
+        <div class="field-group">
+          <label>行距 <span id="lineHeightVal">1.85</span></label>
+          <input type="range" id="lineHeightRange" min="1.35" max="2.8" step="0.05" value="1.85" />
+        </div>
+      </section>
+
+      <!-- Find & Replace Drawer -->
+      <section class="drawer" id="findDrawer">
+        <div class="field-group">
+          <label>查找</label>
+          <input type="text" id="findInput" placeholder="输入要查找的词..." />
+        </div>
+        <div class="field-group">
+          <label>替换</label>
+          <input type="text" id="replaceInput" placeholder="替换为..." />
+        </div>
+        <div class="field-group">
+          <label>范围</label>
+          <select id="replaceScope">
+            <option value="current">仅当前章</option>
+            <option value="all">全书所有章节</option>
+          </select>
+        </div>
+        <label class="field-group"><input type="checkbox" id="caseCheck" checked /> 区分大小写</label>
+        <label class="field-group"><input type="checkbox" id="regexCheck" /> 正则</label>
+        <button class="btn" id="findNextBtn">查找下一处</button>
+        <button class="btn" id="replacePreviewBtn">预览结果</button>
+        <button class="btn primary" id="replaceApplyBtn">执行替换</button>
+        <div class="preview-box" id="replacePreviewBox"></div>
+      </section>
+
+      <!-- Bulk Clean Drawer -->
+      <section class="drawer" id="cleanDrawer">
+        <div class="field-group">
+          <label>空行处理</label>
+          <select id="blankModeSelect">
+            <option value="single">多余空行合并为 1 个空行</option>
+            <option value="none">删除所有空行（紧凑排版）</option>
+            <option value="keep">不改空行</option>
+          </select>
+        </div>
+        <label class="field-group"><input type="checkbox" id="trimTrailingCheck" checked /> 清除行尾多余空格</label>
+        <div class="field-group">
+          <label>范围</label>
+          <select id="cleanScope">
+            <option value="current">仅当前章</option>
+            <option value="all">全书所有章节</option>
+          </select>
+        </div>
+        <button class="btn" id="cleanPreviewBtn">预览改动</button>
+        <button class="btn primary" id="cleanApplyBtn">确认清理</button>
+        <div class="preview-box" id="cleanPreviewBox"></div>
+      </section>
+
+      <!-- History Snapshot Drawer -->
+      <section class="drawer" id="historyDrawer">
+        <button class="btn primary" id="saveSnapshotBtn">手动存一版</button>
+        <span style="color: var(--muted); font-size: 12px;">纯文本轻量快照：有改动时每 3 分钟自动存，批量操作前自动备份（每章最多保留 20 版）</span>
+        <div class="preview-box open" id="snapshotListBox" style="max-height: 170px;"></div>
+        <div class="preview-box" id="snapshotPreviewBox" style="max-height: 150px; white-space: pre-wrap;"></div>
+      </section>
+
+      <div class="editor-stage" id="editorStage">
+        <div
+          id="editor"
+          class="editor-canvas"
+          contenteditable="true"
+          spellcheck="false"
+        ></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      dir: "",
+      files: [],
+      currentFile: "",
+      dirty: false,
+      saveTimer: null,
+      settings: {
+        novel_dir: "",
+        font_family: '"PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif',
+        font_size: 18,
+        line_height: 1.85,
+        sidebar_width: 210,
+        theme: "green",
+        last_file: "",
+      },
+    };
+
+    const el = {
+      sidebar: document.getElementById("sidebar"),
+      sidebarResizer: document.getElementById("sidebarResizer"),
+      dirInput: document.getElementById("dirInput"),
+      openDirBtn: document.getElementById("openDirBtn"),
+      searchChapter: document.getElementById("searchChapter"),
+      chapterList: document.getElementById("chapterList"),
+      chapterCount: document.getElementById("chapterCount"),
+      toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
+      currentTitle: document.getElementById("currentTitle"),
+      wordCount: document.getElementById("wordCount"),
+      saveStatus: document.getElementById("saveStatus"),
+      undoBtn: document.getElementById("undoBtn"),
+      redoBtn: document.getElementById("redoBtn"),
+      layoutBtn: document.getElementById("layoutBtn"),
+      findBtn: document.getElementById("findBtn"),
+      cleanBtn: document.getElementById("cleanBtn"),
+      historyBtn: document.getElementById("historyBtn"),
+      layoutDrawer: document.getElementById("layoutDrawer"),
+      findDrawer: document.getElementById("findDrawer"),
+      cleanDrawer: document.getElementById("cleanDrawer"),
+      historyDrawer: document.getElementById("historyDrawer"),
+      saveSnapshotBtn: document.getElementById("saveSnapshotBtn"),
+      snapshotListBox: document.getElementById("snapshotListBox"),
+      snapshotPreviewBox: document.getElementById("snapshotPreviewBox"),
+      fontSelect: document.getElementById("fontSelect"),
+      fontSizeRange: document.getElementById("fontSizeRange"),
+      fontSizeVal: document.getElementById("fontSizeVal"),
+      lineHeightRange: document.getElementById("lineHeightRange"),
+      lineHeightVal: document.getElementById("lineHeightVal"),
+      themeSelect: document.getElementById("themeSelect"),
+      editor: document.getElementById("editor"),
+      editorStage: document.getElementById("editorStage"),
+      findInput: document.getElementById("findInput"),
+      replaceInput: document.getElementById("replaceInput"),
+      replaceScope: document.getElementById("replaceScope"),
+      caseCheck: document.getElementById("caseCheck"),
+      regexCheck: document.getElementById("regexCheck"),
+      findNextBtn: document.getElementById("findNextBtn"),
+      replacePreviewBtn: document.getElementById("replacePreviewBtn"),
+      replaceApplyBtn: document.getElementById("replaceApplyBtn"),
+      replacePreviewBox: document.getElementById("replacePreviewBox"),
+      blankModeSelect: document.getElementById("blankModeSelect"),
+      trimTrailingCheck: document.getElementById("trimTrailingCheck"),
+      cleanScope: document.getElementById("cleanScope"),
+      cleanPreviewBtn: document.getElementById("cleanPreviewBtn"),
+      cleanApplyBtn: document.getElementById("cleanApplyBtn"),
+      cleanPreviewBox: document.getElementById("cleanPreviewBox"),
+    };
+
+    try {
+      document.execCommand("defaultParagraphSeparator", false, "p");
+    } catch (_) {}
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "请求失败");
+      return data;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderInlineMd(text) {
+      return escapeHtml(text)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+    }
+
+    function mdToHtml(md) {
+      const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+      return lines
+        .map((line) => {
+          if (/^####\s+/.test(line)) return `<h4>${renderInlineMd(line.replace(/^####\s+/, ""))}</h4>`;
+          if (/^###\s+/.test(line)) return `<h3>${renderInlineMd(line.replace(/^###\s+/, ""))}</h3>`;
+          if (/^##\s+/.test(line)) return `<h2>${renderInlineMd(line.replace(/^##\s+/, ""))}</h2>`;
+          if (/^#\s+/.test(line)) return `<h1>${renderInlineMd(line.replace(/^#\s+/, ""))}</h1>`;
+          if (/^>\s?/.test(line)) return `<blockquote>${renderInlineMd(line.replace(/^>\s?/, ""))}</blockquote>`;
+          if (/^---+$/.test(line.trim())) return "<hr>";
+          if (line === "") return "<p><br></p>";
+          return `<p>${renderInlineMd(line)}</p>`;
+        })
+        .join("");
+    }
+
+    function serializeInline(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.nodeValue.replace(/\u00a0/g, " ");
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return "";
+      const tag = node.tagName;
+      if (tag === "BR") return "";
+      let inner = "";
+      for (const child of node.childNodes) {
+        inner += serializeInline(child);
+      }
+      if (tag === "STRONG" || tag === "B") return inner ? `**${inner}**` : "";
+      if (tag === "EM" || tag === "I") return inner ? `*${inner}*` : "";
+      if (tag === "CODE") return inner ? `\`${inner}\`` : "";
+      return inner;
+    }
+
+    function htmlToMd(root) {
+      const lines = [];
+      for (const node of root.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const t = node.nodeValue.replace(/\u00a0/g, " ");
+          if (t) lines.push(t);
+          continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = node.tagName;
+        if (tag === "HR") {
+          lines.push("---");
+          continue;
+        }
+        const text = serializeInline(node);
+        if (tag === "H1") lines.push(`# ${text}`);
+        else if (tag === "H2") lines.push(`## ${text}`);
+        else if (tag === "H3") lines.push(`### ${text}`);
+        else if (tag === "H4") lines.push(`#### ${text}`);
+        else if (tag === "BLOCKQUOTE") lines.push(`> ${text}`);
+        else if (tag === "BR") lines.push("");
+        else lines.push(text);
+      }
+      return lines.join("\n");
+    }
+
+    function applyTypography() {
+      const s = state.settings;
+      document.body.setAttribute("data-theme", s.theme || "green");
+      document.documentElement.style.setProperty("--editor-font", s.font_family);
+      document.documentElement.style.setProperty("--editor-size", `${s.font_size}px`);
+      document.documentElement.style.setProperty("--editor-line-height", String(s.line_height));
+      document.documentElement.style.setProperty("--sidebar-width", `${s.sidebar_width || 210}px`);
+
+      el.fontSelect.value = s.font_family;
+      el.fontSizeRange.value = s.font_size;
+      el.fontSizeVal.textContent = s.font_size;
+      el.lineHeightRange.value = s.line_height;
+      el.lineHeightVal.textContent = s.line_height;
+      el.themeSelect.value = s.theme || "green";
+    }
+
+    let settingsSaveTimer = null;
+    function scheduleSaveSettings(partial) {
+      Object.assign(state.settings, partial);
+      applyTypography();
+      clearTimeout(settingsSaveTimer);
+      settingsSaveTimer = setTimeout(() => {
+        api("/api/settings", {
+          method: "POST",
+          body: JSON.stringify(partial),
+        }).catch(() => {});
+      }, 250);
+    }
+
+    function updateWordCount() {
+      const text = el.editor.innerText || "";
+      const nonSpace = text.replace(/\s+/g, "").length;
+      const mdLines = htmlToMd(el.editor).split("\n").length;
+      el.wordCount.textContent = `${nonSpace.toLocaleString()} 字 · ${mdLines} 行`;
+    }
+
+    function setSaveStatus(text, cls = "") {
+      el.saveStatus.textContent = text;
+      el.saveStatus.className = `save-status ${cls}`.trim();
+    }
+
+    async function saveCurrentFile() {
+      if (!state.currentFile || !state.dirty) return;
+      const fileToSave = state.currentFile;
+      const content = htmlToMd(el.editor);
+      setSaveStatus("保存中...", "dirty");
+      try {
+        await api("/api/file", {
+          method: "POST",
+          body: JSON.stringify({ dir: state.dir, name: fileToSave, content }),
+        });
+        if (state.currentFile === fileToSave) {
+          state.dirty = false;
+          setSaveStatus("已自动保存");
+        }
+      } catch (err) {
+        setSaveStatus(`保存失败: ${err.message}`, "error");
+      }
+    }
+
+    function scheduleAutoSave() {
+      state.dirty = true;
+      setSaveStatus("待保存...", "dirty");
+      clearTimeout(state.saveTimer);
+      state.saveTimer = setTimeout(saveCurrentFile, 500);
+    }
+
+    function renderChapterList() {
+      const q = el.searchChapter.value.trim().toLowerCase();
+      el.chapterList.innerHTML = "";
+      const filtered = state.files.filter((f) => f.name.toLowerCase().includes(q));
+      el.chapterCount.textContent = `${filtered.length} / ${state.files.length} 章`;
+
+      for (const file of filtered) {
+        const btn = document.createElement("button");
+        btn.className = "chapter-item" + (file.name === state.currentFile ? " active" : "");
+        btn.textContent = file.name.replace(/\.md$/i, "");
+        btn.title = file.name;
+        btn.addEventListener("click", () => openFile(file.name));
+        el.chapterList.appendChild(btn);
+      }
+    }
+
+    async function loadFolder(dirPath, preferFile = "") {
+      await saveCurrentFile();
+      const data = await api(`/api/files?dir=${encodeURIComponent(dirPath || "")}`);
+      state.dir = data.dir;
+      state.files = data.files;
+      el.dirInput.value = data.dir;
+      scheduleSaveSettings({ novel_dir: data.dir });
+      renderChapterList();
+
+      const target =
+        (preferFile && state.files.some((f) => f.name === preferFile) && preferFile) ||
+        (state.files[0] && state.files[0].name) ||
+        "";
+      if (target) await openFile(target);
+    }
+
+    async function openFile(filename) {
+      if (state.currentFile === filename && !state.dirty) return;
+      clearTimeout(state.saveTimer);
+      await saveCurrentFile();
+
+      const data = await api(
+        `/api/file?dir=${encodeURIComponent(state.dir)}&name=${encodeURIComponent(filename)}`
+      );
+      state.currentFile = data.name;
+      state.dirty = false;
+      el.currentTitle.textContent = data.name.replace(/\.md$/i, "");
+      el.editor.innerHTML = mdToHtml(data.content);
+      updateWordCount();
+      setSaveStatus("已加载");
+      renderChapterList();
+      scheduleSaveSettings({ last_file: data.name });
+      el.editorStage.scrollTop = 0;
+      if (el.historyDrawer.classList.contains("open")) {
+        loadSnapshots().catch(() => {});
+      }
+    }
+
+    function toggleDrawer(targetDrawer, targetBtn) {
+      const drawers = [
+        [el.layoutDrawer, el.layoutBtn],
+        [el.findDrawer, el.findBtn],
+        [el.cleanDrawer, el.cleanBtn],
+        [el.historyDrawer, el.historyBtn],
+      ];
+      for (const [d, b] of drawers) {
+        if (d === targetDrawer) {
+          const open = !d.classList.contains("open");
+          d.classList.toggle("open", open);
+          b.classList.toggle("active", open);
+        } else {
+          d.classList.remove("open");
+          b.classList.remove("active");
+        }
+      }
+    }
+
+    // Typora-like Markdown shortcuts (# / ## / ### / > + Space)
+    function handleMarkdownShortcut(e) {
+      if (e.key !== " ") return;
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+      const range = sel.getRangeAt(0);
+      let block = range.startContainer;
+      while (block && block !== el.editor && block.parentNode !== el.editor) {
+        block = block.parentNode;
+      }
+      if (!block || block === el.editor) return;
+      if (block.tagName !== "P" && block.tagName !== "DIV") return;
+
+      const text = block.textContent || "";
+      const map = { "#": "h1", "##": "h2", "###": "h3", "####": "h4", ">": "blockquote" };
+      const targetTag = map[text];
+      if (!targetTag) return;
+
+      e.preventDefault();
+      block.textContent = "";
+      document.execCommand("formatBlock", false, targetTag);
+      scheduleAutoSave();
+    }
+
+    function findNextInEditor() {
+      const query = el.findInput.value;
+      if (!query) return;
+      const caseSensitive = el.caseCheck.checked;
+      const found = window.find(query, caseSensitive, false, true, false, false, false);
+      if (!found) {
+        setSaveStatus("当前章未找到匹配", "dirty");
+      }
+    }
+
+    async function runBulkReplace(dryRun) {
+      await saveCurrentFile();
+      const find = el.findInput.value;
+      if (!find) return alert("请输入要查找的内容");
+      const data = await api("/api/bulk-replace", {
+        method: "POST",
+        body: JSON.stringify({
+          dir: state.dir,
+          scope: el.replaceScope.value,
+          name: state.currentFile,
+          find,
+          replace: el.replaceInput.value,
+          useRegex: el.regexCheck.checked,
+          caseSensitive: el.caseCheck.checked,
+          dryRun,
+        }),
+      });
+      el.replacePreviewBox.classList.add("open");
+      if (dryRun) {
+        const list = data.changedFiles.map((f) => `${f.name} (${f.matches}处)`).join("、");
+        el.replacePreviewBox.textContent = `预览：扫描 ${data.scanned} 个文件，共匹配 ${data.totalMatches} 处，涉及 ${data.changedFiles.length} 个文件。${list ? "包括：" + list : ""}`;
+      } else {
+        el.replacePreviewBox.textContent = `已完成替换：共替换 ${data.totalMatches} 处（${data.changedFiles.length} 个文件）。`;
+        if (state.currentFile) {
+          const fresh = await api(
+            `/api/file?dir=${encodeURIComponent(state.dir)}&name=${encodeURIComponent(state.currentFile)}`
+          );
+          el.editor.innerHTML = mdToHtml(fresh.content);
+          state.dirty = false;
+          updateWordCount();
+          setSaveStatus("已批量替换并保存");
+        }
+      }
+    }
+
+    async function runBulkClean(dryRun) {
+      await saveCurrentFile();
+      const data = await api("/api/bulk-clean", {
+        method: "POST",
+        body: JSON.stringify({
+          dir: state.dir,
+          scope: el.cleanScope.value,
+          name: state.currentFile,
+          blankMode: el.blankModeSelect.value,
+          trimTrailing: el.trimTrailingCheck.checked,
+          dryRun,
+        }),
+      });
+      el.cleanPreviewBox.classList.add("open");
+      if (dryRun) {
+        const list = data.changedFiles
+          .map((f) => `${f.name} (${f.oldLines}→${f.newLines}行)`)
+          .join("、");
+        el.cleanPreviewBox.textContent = `预览：扫描 ${data.scanned} 个文件，将修改 ${data.changedCount} 个文件。${list ? "明细：" + list : "无需修改。"}`;
+      } else {
+        el.cleanPreviewBox.textContent = `已完成清理：共更新 ${data.changedCount} 个文件。`;
+        if (state.currentFile) {
+          const fresh = await api(
+            `/api/file?dir=${encodeURIComponent(state.dir)}&name=${encodeURIComponent(state.currentFile)}`
+          );
+          el.editor.innerHTML = mdToHtml(fresh.content);
+          state.dirty = false;
+          updateWordCount();
+          setSaveStatus("已清理并保存");
+        }
+      }
+    }
+
+    // Editor events
+    el.editor.addEventListener("input", () => {
+      if (el.editor.innerHTML === "" || el.editor.innerHTML === "<br>") {
+        el.editor.innerHTML = "<p><br></p>";
+      }
+      updateWordCount();
+      scheduleAutoSave();
+    });
+
+    el.editor.addEventListener("keydown", handleMarkdownShortcut);
+
+    el.editor.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const plain = e.clipboardData.getData("text/plain");
+      document.execCommand("insertText", false, plain);
+    });
+
+    el.searchChapter.addEventListener("input", renderChapterList);
+    el.openDirBtn.addEventListener("click", () => loadFolder(el.dirInput.value).catch((e) => alert(e.message)));
+    el.toggleSidebarBtn.addEventListener("click", () => el.sidebar.classList.toggle("collapsed"));
+
+    el.undoBtn.addEventListener("click", () => {
+      el.editor.focus();
+      document.execCommand("undo");
+    });
+    el.redoBtn.addEventListener("click", () => {
+      el.editor.focus();
+      document.execCommand("redo");
+    });
+
+    async function loadSnapshots() {
+      if (!state.currentFile) return;
+      const data = await api(
+        `/api/snapshots?dir=${encodeURIComponent(state.dir)}&name=${encodeURIComponent(state.currentFile)}`
+      );
+      el.snapshotPreviewBox.classList.remove("open");
+      el.snapshotListBox.innerHTML = "";
+      if (!data.snapshots.length) {
+        el.snapshotListBox.textContent = "当前章节暂无历史快照。";
+        return;
+      }
+      for (const snap of data.snapshots) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px;border-bottom:1px solid var(--border);";
+        const info = document.createElement("span");
+        info.textContent = `${snap.time} · ${snap.label} · ${snap.chars.toLocaleString()} 字`;
+        const actions = document.createElement("span");
+        actions.style.cssText = "display:flex;gap:6px;flex-shrink:0;";
+
+        const previewBtn = document.createElement("button");
+        previewBtn.className = "btn";
+        previewBtn.textContent = "预览";
+        previewBtn.addEventListener("click", async () => {
+          const res = await api(
+            `/api/snapshot?dir=${encodeURIComponent(state.dir)}&name=${encodeURIComponent(state.currentFile)}&id=${encodeURIComponent(snap.id)}`
+          );
+          el.snapshotPreviewBox.textContent = res.snapshot.content;
+          el.snapshotPreviewBox.classList.add("open");
+        });
+
+        const restoreBtn = document.createElement("button");
+        restoreBtn.className = "btn primary";
+        restoreBtn.textContent = "恢复此版";
+        restoreBtn.addEventListener("click", async () => {
+          await saveCurrentFile();
+          const res = await api("/api/snapshot/restore", {
+            method: "POST",
+            body: JSON.stringify({ dir: state.dir, name: state.currentFile, id: snap.id }),
+          });
+          el.editor.innerHTML = mdToHtml(res.content);
+          state.dirty = false;
+          updateWordCount();
+          setSaveStatus("已回退并保存");
+          await loadSnapshots();
+        });
+
+        actions.appendChild(previewBtn);
+        actions.appendChild(restoreBtn);
+        row.appendChild(info);
+        row.appendChild(actions);
+        el.snapshotListBox.appendChild(row);
+      }
+    }
+
+    el.layoutBtn.addEventListener("click", () => toggleDrawer(el.layoutDrawer, el.layoutBtn));
+    el.findBtn.addEventListener("click", () => {
+      toggleDrawer(el.findDrawer, el.findBtn);
+      if (el.findDrawer.classList.contains("open")) el.findInput.focus();
+    });
+    el.cleanBtn.addEventListener("click", () => toggleDrawer(el.cleanDrawer, el.cleanBtn));
+    el.historyBtn.addEventListener("click", () => {
+      toggleDrawer(el.historyDrawer, el.historyBtn);
+      if (el.historyDrawer.classList.contains("open")) {
+        loadSnapshots().catch((e) => alert(e.message));
+      }
+    });
+    el.saveSnapshotBtn.addEventListener("click", async () => {
+      if (!state.currentFile) return;
+      await saveCurrentFile();
+      await api("/api/snapshot", {
+        method: "POST",
+        body: JSON.stringify({ dir: state.dir, name: state.currentFile, content: htmlToMd(el.editor) }),
+      });
+      await loadSnapshots();
+    });
+
+    el.fontSelect.addEventListener("change", () => scheduleSaveSettings({ font_family: el.fontSelect.value }));
+    el.themeSelect.addEventListener("change", () => scheduleSaveSettings({ theme: el.themeSelect.value }));
+    el.fontSizeRange.addEventListener("input", () => scheduleSaveSettings({ font_size: Number(el.fontSizeRange.value) }));
+    el.lineHeightRange.addEventListener("input", () => scheduleSaveSettings({ line_height: Number(el.lineHeightRange.value) }));
+
+    el.findNextBtn.addEventListener("click", findNextInEditor);
+    el.replacePreviewBtn.addEventListener("click", () => runBulkReplace(true).catch((e) => alert(e.message)));
+    el.replaceApplyBtn.addEventListener("click", () => runBulkReplace(false).catch((e) => alert(e.message)));
+    el.cleanPreviewBtn.addEventListener("click", () => runBulkClean(true).catch((e) => alert(e.message)));
+    el.cleanApplyBtn.addEventListener("click", () => runBulkClean(false).catch((e) => alert(e.message)));
+
+    // Drag sidebar border to resize width
+    let draggingSidebar = false;
+    el.sidebarResizer.addEventListener("mousedown", (e) => {
+      draggingSidebar = true;
+      el.sidebarResizer.classList.add("dragging");
+      e.preventDefault();
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!draggingSidebar) return;
+      const next = Math.max(130, Math.min(480, Math.round(e.clientX)));
+      scheduleSaveSettings({ sidebar_width: next });
+    });
+    window.addEventListener("mouseup", () => {
+      if (!draggingSidebar) return;
+      draggingSidebar = false;
+      el.sidebarResizer.classList.remove("dragging");
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveCurrentFile();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        if (!el.findDrawer.classList.contains("open")) toggleDrawer(el.findDrawer, el.findBtn);
+        el.findInput.focus();
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (state.dirty && state.currentFile) {
+        navigator.sendBeacon(
+          "/api/file",
+          new Blob([JSON.stringify({ dir: state.dir, name: state.currentFile, content: htmlToMd(el.editor) })], {
+            type: "application/json",
+          })
+        );
+      }
+    });
+
+    window.openExternalFile = async (dirPath, filename) => {
+      try {
+        await loadFolder(dirPath, filename);
+      } catch (err) {
+        setSaveStatus(`打开文件失败: ${err.message}`, "error");
+      }
+    };
+
+    (async () => {
+      try {
+        const res = await api("/api/settings");
+        Object.assign(state.settings, res.settings);
+        applyTypography();
+        if (window.__pendingOpenFile) {
+          const { dir, name } = window.__pendingOpenFile;
+          window.__pendingOpenFile = null;
+          await loadFolder(dir, name);
+        } else {
+          await loadFolder(state.settings.novel_dir, state.settings.last_file);
+        }
+      } catch (err) {
+        setSaveStatus(`初始化失败: ${err.message}`, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

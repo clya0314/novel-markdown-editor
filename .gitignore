@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+settings.json
+snapshots/
+*.mp4
+*.app/
+demo_novel/
+.DS_Store
