@@ -10,16 +10,18 @@
     <string>com.amadeus.novel-markdown-editor</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleName</key>
-    <string>小说Markdown编辑器</string>
+    <string>松页</string>
     <key>CFBundleDisplayName</key>
-    <string>小说Markdown编辑器</string>
+    <string>松页</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>NSHighResolutionCapable</key>

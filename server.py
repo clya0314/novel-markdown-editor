@@ -24,7 +24,8 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 SETTINGS_PATH = DATA_DIR / "settings.json"
 SNAPSHOTS_DIR = DATA_DIR / "snapshots"
 INDEX_PATH = APP_DIR / "index.html"
-DEFAULT_NOVEL_DIR = "/Users/amadeus/Documents/创作/网文/朝野"
+# Empty would resolve to the process cwd ("/" inside the .app), so fall back to ~/Documents.
+DEFAULT_NOVEL_DIR = str(Path.home() / "Documents")
 DEFAULT_PORT = 8765
 AUTO_SNAPSHOT_INTERVAL_SEC = 180
 MAX_SNAPSHOTS_PER_FILE = 20

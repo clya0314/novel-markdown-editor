@@ -24,6 +24,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --windowed `
             --name NovelMarkdownEditor `
+            --icon=assets/icon.ico `
             --add-data "server.py;." `
             --add-data "index.html;." `
             windows_launcher.py
