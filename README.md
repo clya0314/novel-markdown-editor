@@ -20,7 +20,7 @@ A **local-first, distraction-free, eye-care green** Markdown editor built for ma
 ## 下载安装 / Download
 
 前往 [Releases](https://github.com/clya0314/novel-markdown-editor/releases) 下载对应系统的安装包：
-- **macOS**：下载 `NovelMarkdownEditor-macOS.zip`，解压后把 `小说Markdown编辑器.app` 拖入「应用程序」（首次打开若提示未公证，右键点「打开」即可）。
+- **macOS**：下载 `NovelMarkdownEditor-macOS.zip`，解压后把 `松页.app` 拖入「应用程序」（首次打开若提示未公证，右键点「打开」即可）。
 - **Windows**：下载 `NovelMarkdownEditor-Windows.exe`，双击直接运行。
 
 ## 本地源码运行 / Run from Source

@@ -37,7 +37,7 @@ def main() -> None:
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
 
-    window = webview.create_window("小说 Markdown 编辑器", url, width=1180, height=800)
+    window = webview.create_window("松页 · 极简 Markdown 编辑器", url, width=1180, height=800)
     try:
         webview.start()
     finally:
