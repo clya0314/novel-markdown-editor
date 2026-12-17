@@ -71,7 +71,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             backing: .buffered,
             defer: false
         )
-        window.title = "松页 · 极简 Markdown 编辑器"
+        window.title = "松页"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        // Dynamic system color follows macOS Light/Dark appearance automatically (including sunset/sunrise).
+        window.backgroundColor = NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return dark
+                ? NSColor(srgbRed: 0.106, green: 0.114, blue: 0.133, alpha: 1) // #1b1d22
+                : NSColor(srgbRed: 0.882, green: 0.922, blue: 0.863, alpha: 1) // #e1ebdc
+        }
         window.center()
         window.setFrameAutosaveName("NovelMarkdownEditorMain")
         window.delegate = self

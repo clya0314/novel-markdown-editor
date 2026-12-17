@@ -32,11 +32,10 @@ MAX_SNAPSHOTS_PER_FILE = 20
 
 DEFAULT_SETTINGS = {
     "novel_dir": DEFAULT_NOVEL_DIR,
-    "font_family": "PingFang SC, -apple-system, BlinkMacSystemFont, sans-serif",
+    "font_family": '"PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif',
     "font_size": 18,
     "line_height": 1.85,
-    "sidebar_width": 210,
-    "theme": "green",
+    "sidebar_width": 220,
     "last_file": "",
 }
 
@@ -123,6 +122,10 @@ def list_md_files(dir_path: Path) -> list[dict]:
             }
         )
     return result
+
+
+def text_hash(content: str) -> str:
+    return hashlib.sha1(content.encode("utf-8")).hexdigest()
 
 
 def atomic_write_text(target: Path, content: str) -> None:
@@ -302,17 +305,32 @@ class EditorHandler(BaseHTTPRequestHandler):
             if parsed.path == "/api/file":
                 dir_path = resolve_novel_dir(qs.get("dir", [None])[0])
                 name = qs.get("name", [""])[0]
+                known_hash = qs.get("known_hash", [""])[0]
                 file_path = resolve_md_file(dir_path, name)
                 if not file_path.is_file():
                     self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"文件不存在: {name}"})
                     return
                 content = file_path.read_text(encoding="utf-8")
+                file_hash = text_hash(content)
+                stat = file_path.stat()
+                if known_hash and known_hash == file_hash:
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "name": file_path.name, "changed": False, "mtime": stat.st_mtime, "hash": file_hash},
+                    )
+                    return
                 if not list_snapshots(dir_path, file_path.name):
                     maybe_create_snapshot(dir_path, file_path.name, content, label="初始基线", force=True)
-                stat = file_path.stat()
                 self._send_json(
                     HTTPStatus.OK,
-                    {"ok": True, "name": file_path.name, "content": content, "mtime": stat.st_mtime},
+                    {
+                        "ok": True,
+                        "name": file_path.name,
+                        "changed": True,
+                        "content": content,
+                        "mtime": stat.st_mtime,
+                        "hash": file_hash,
+                    },
                 )
                 return
 
@@ -353,15 +371,49 @@ class EditorHandler(BaseHTTPRequestHandler):
                 dir_path = resolve_novel_dir(body.get("dir"))
                 name = str(body.get("name", ""))
                 content = body.get("content")
+                base_hash = str(body.get("baseHash") or "")
+                force = bool(body.get("force", False))
                 if not isinstance(content, str):
                     raise ValueError("content 必须是字符串")
                 file_path = resolve_md_file(dir_path, name)
                 if not file_path.exists():
                     raise ValueError(f"文件不存在: {name}")
+                disk_content = file_path.read_text(encoding="utf-8")
+                disk_hash = text_hash(disk_content)
+                new_hash = text_hash(content)
+                if base_hash and disk_hash != base_hash:
+                    if new_hash == disk_hash:
+                        stat = file_path.stat()
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "name": file_path.name, "mtime": stat.st_mtime, "hash": disk_hash},
+                        )
+                        return
+                    if not force:
+                        # Snapshot both sides so neither AI edits nor local drafts can be lost.
+                        maybe_create_snapshot(dir_path, file_path.name, disk_content, label="外部修改备份", force=True)
+                        maybe_create_snapshot(dir_path, file_path.name, content, label="冲突本地草稿", force=True)
+                        stat = file_path.stat()
+                        self._send_json(
+                            HTTPStatus.CONFLICT,
+                            {
+                                "ok": False,
+                                "conflict": True,
+                                "error": "文件已被外部修改，已暂停保存以防覆盖",
+                                "diskContent": disk_content,
+                                "diskHash": disk_hash,
+                                "mtime": stat.st_mtime,
+                            },
+                        )
+                        return
+                    maybe_create_snapshot(dir_path, file_path.name, disk_content, label="覆盖外部前备份", force=True)
                 atomic_write_text(file_path, content)
                 maybe_create_snapshot(dir_path, file_path.name, content, label="自动快照")
                 stat = file_path.stat()
-                self._send_json(HTTPStatus.OK, {"ok": True, "name": file_path.name, "mtime": stat.st_mtime})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "name": file_path.name, "mtime": stat.st_mtime, "hash": new_hash},
+                )
                 return
 
             if parsed.path == "/api/snapshot":
@@ -396,12 +448,15 @@ class EditorHandler(BaseHTTPRequestHandler):
                 maybe_create_snapshot(dir_path, file_path.name, current, label="回退前备份", force=True)
                 restored = str(record["content"])
                 atomic_write_text(file_path, restored)
+                stat = file_path.stat()
                 self._send_json(
                     HTTPStatus.OK,
                     {
                         "ok": True,
                         "name": file_path.name,
                         "content": restored,
+                        "mtime": stat.st_mtime,
+                        "hash": text_hash(restored),
                         "snapshots": list_snapshots(dir_path, file_path.name),
                     },
                 )
